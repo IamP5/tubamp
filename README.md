@@ -2,7 +2,7 @@
 
 A guitar amp plugin for Logic Pro that plays neural captures of real amplifiers through a signal chain you build yourself.
 
-![The tubamp editor: a split chain with an amp in each lane, and the panel of the selected amp](docs/readme/editor-dual-rig.jpg)
+![The tubamp editor: a split chain with an amp in each lane, and the panel of the selected amp](docs/readme/editor-dual-rig.png)
 
 [Website](https://tubamp.vercel.app) · [Try the editor in your browser](https://tubamp.vercel.app/demo/index.html) · [Download the latest release](https://github.com/IamP5/tubamp/releases/latest)
 
