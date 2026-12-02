@@ -21,6 +21,12 @@ The plugin searches and downloads captures from the TONE3000 catalog. Its editor
 - **A web UI inside a native plugin.** Vite builds the React 19 and TypeScript editor at configure time. CMake zips the build into the binary, and a `juce::WebBrowserComponent` loads it from a resource provider. A mock bridge runs the same editor in a normal browser, which is how the website demo works (`src/WebEditor.cpp`, `docs/REACT-UI.md`).
 - **Tests and a release pipeline.** Every pull request builds arm64 and x86_64 installers in GitHub Actions and runs a headless smoke test that drives the real processor with a real model. The workflow then installs the arm64 package and validates it with `auval`. The in-plugin updater checks an ECDSA P-256 signature before it installs a release, and its disk tests kill the update process at fault points to check that a half-finished update recovers (`.github/workflows/`, `src/update/README.md`).
 
+### How an engine swap works
+
+![Sequence diagram: the message thread builds an engine and stages it with an atomic exchange, the audio thread picks it up at the top of a block, fades out over 25 ms, swaps on a silent sample, and fades in over 25 ms, then the message thread destroys the old engine](docs/readme/engine-swap.svg)
+
+The diagram source is [`docs/readme/engine-swap.mmd`](docs/readme/engine-swap.mmd), rendered with [Pele](https://pele.run).
+
 ## Tech stack
 
 - C++20, JUCE 8, NeuralAmpModelerCore v0.5.4 with Eigen and AudioDSPTools, CMake.

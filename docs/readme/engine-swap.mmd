@@ -1,0 +1,19 @@
+sequenceDiagram
+  autonumber
+  participant M as Message thread
+  participant H as EngineHandoff
+  participant A as Audio thread
+  M->>M: Build engine: file IO, allocate, prewarm
+  M->>H: stage(engine), atomic exchange
+  A->>H: begin() at the top of the block
+  alt Block is audible
+    H-->>A: closing
+    A->>A: Fade out over 25 ms
+    A->>H: swapNow() on the silent sample
+    A->>A: Fade in over 25 ms
+  else Bypassed or stream starting
+    H-->>A: swapped, no ramp
+  end
+  H->>H: Park the old engine
+  M->>H: collectGarbage()
+  Note over M,A: No lock, no click, nothing freed on the audio thread
