@@ -1,19 +1,44 @@
 # tubamp
 
-A Logic Pro (Audio Unit) amp signal-chain plugin built around **NAM A2** captures —
-in the spirit of ToneX, HX Stomp and Kemper — with a TONE3000 browser for
-installing models, a cab IR loader, and a signal chain you build yourself on a
-pan/zoom board.
+A guitar amp plugin for Logic Pro that plays neural captures of real amplifiers through a signal chain you build yourself.
 
-Default order (blocks can be reordered, removed and re-added; chain order is
-state, not a parameter):
+![The tubamp editor: a split chain with an amp in each lane, and the panel of the selected amp](docs/readme/editor-dual-rig.jpg)
+
+[Website](https://tubamp.vercel.app) · [Try the editor in your browser](https://tubamp.vercel.app/demo/index.html) · [Download the latest release](https://github.com/IamP5/tubamp/releases/latest)
+
+## What it is
+
+tubamp is an Audio Unit effect for Logic Pro on macOS, in the spirit of ToneX, HX Stomp, and Kemper. You plug in a guitar, and tubamp plays it through a capture of a real amplifier. A capture is a small neural network trained on recordings of one amp, in the open Neural Amp Modeler (NAM) format. A cabinet impulse response (IR) adds the speaker, and gate, compressor, drive, EQ, modulation, delay, and reverb blocks go around the amp in any order you choose.
+
+The plugin searches and downloads captures from the TONE3000 catalog. Its editor is a React app that runs inside the plugin window.
+
+## Technical highlights
+
+- **Engine swaps that are safe on the audio thread.** The message thread builds a NAM model or a convolver completely (file IO, allocation, prewarm). It then hands the engine to the audio thread through an atomic exchange, with no lock. Retired engines go back to the message thread to be destroyed. An audible swap fades out over 25 ms, swaps in silence, and fades in over 25 ms, so a model change never clicks (`src/dsp/EngineHandoff.h`, `src/dsp/SwapFade.h`).
+- **Resampling around the model.** A capture runs at its native sample rate whatever rate the host uses. The engine wraps the model in a Lanczos resampler pair and reports the measured latency to the host (`src/dsp/NamEngine.cpp`).
+- **Hosting third-party Audio Units.** Three FX slots load AUv2 effects through JUCE's `AudioPluginFormatManager`. Each hosted plugin's state is saved inside the Logic project and is kept intact on a machine that does not have that plugin (`src/dsp/FxHost.cpp`, `docs/AU-SLOTS.md`).
+- **OAuth 2.0 with PKCE.** Sign-in to TONE3000 opens the system browser and receives the code on a loopback redirect. The C++ client exchanges the code with an S256 PKCE verifier (`src/library/Tone3000Client.cpp`).
+- **A web UI inside a native plugin.** Vite builds the React 19 and TypeScript editor at configure time. CMake zips the build into the binary, and a `juce::WebBrowserComponent` loads it from a resource provider. A mock bridge runs the same editor in a normal browser, which is how the website demo works (`src/WebEditor.cpp`, `docs/REACT-UI.md`).
+- **Tests and a release pipeline.** Every pull request builds arm64 and x86_64 installers in GitHub Actions and runs a headless smoke test that drives the real processor with a real model. The workflow then installs the arm64 package and validates it with `auval`. The in-plugin updater checks an ECDSA P-256 signature before it installs a release, and its disk tests kill the update process at fault points to check that a half-finished update recovers (`.github/workflows/`, `src/update/README.md`).
+
+## Tech stack
+
+- C++20, JUCE 8, NeuralAmpModelerCore v0.5.4 with Eigen and AudioDSPTools, CMake.
+- Editor: React 19, TypeScript, Vite, zustand, Motion.
+- Website: Next.js 16 on Vercel (`site/`).
+- CI and releases: GitHub Actions on macOS runners, Node release scripts (`scripts/release/`), `.pkg` installers.
+
+## Signal chain
+
+Blocks can be reordered, removed, and re-added. Chain order is state, not a parameter. The default order is:
 
 ```
 Input Trim → Gate → Comp → Drive → [NAM MODEL] → Cab IR → EQ → Mod → Delay → Reverb → Output
 ```
 
-Plus three **FX slots** that are not in the default order — add one anywhere in the
-chain and drop a third-party AudioUnit effect into it.
+Three **FX slots** are not in the default order. Add one anywhere in the chain and load a third-party AudioUnit effect into it.
+
+## Features
 
 - **NAM engine**: NeuralAmpModelerCore v0.5.4 with the A2 fast path enabled
   (`NAM_ENABLE_A2_FAST`). Loads A1, A2, slimmable-container and LSTM `.nam` files;
@@ -26,8 +51,8 @@ chain and drop a third-party AudioUnit effect into it.
   (`docs/NAM-IR.md`). The amp and the cab can each be placed twice, so a split chain
   can run a dual rig: an amp and a cab, each with its own capture and IR, in both
   lanes (`docs/SPLIT.md`).
-- **Split paths**: one fork per chain — two lanes between a splitter (copy, L/R or
-  crossover) and a mixer — with a one-click dual-amp stereo rig (`docs/SPLIT.md`).
+- **Split paths**: one fork per chain, with two lanes between a splitter (copy, L/R or
+  crossover) and a mixer, and a one-click dual-amp stereo rig (`docs/SPLIT.md`).
 - **Sessions carry their files**: the loaded model and IR are saved inside the
   project, so it opens on a machine that does not have them; a file that cannot be
   found is reported as missing instead of silently dropped.
@@ -37,9 +62,9 @@ chain and drop a third-party AudioUnit effect into it.
   The TONE3000 key is built in, so there is nothing to configure: sign in with a
   TONE3000 account and browse. Manual `.nam`/IR import works with no account.
 - **FX slots**: three blocks that host your own AudioUnit effects (AUv2, effects
-  only) anywhere in the chain — picked from a menu that never instantiates
-  anything to build itself, saved with the project including each plugin's own
-  settings, and preserved intact when you open the project on a machine that does
+  only) anywhere in the chain. The slot menu never instantiates a plugin to build
+  itself. Each slot is saved with the project, including the hosted plugin's own
+  settings, and is preserved intact when you open the project on a machine that does
   not have the plugin. Each slot's bypass is automatable; the hosted plugin's own
   parameters are not (design notes: `docs/AU-SLOTS.md`).
 - **Presets**: JSON presets with model + IR references, favorites, tags,
@@ -71,7 +96,7 @@ A Standalone app target (`tubamp_Standalone`) is also available for quick testin
 
 ### Editor (web UI)
 
-The editor lives in `ui/` — see `docs/REACT-UI.md`.
+The editor lives in `ui/`. See `docs/REACT-UI.md`.
 
 ```sh
 cd ui && npm install
@@ -87,7 +112,7 @@ cmake --build build-dev -j
 cd ui && npm run dev                          # port 5173 is pinned on both sides
 ```
 
-A dev build is not copied into `~/Library/Audio/Plug-Ins/Components` — it would
+A dev build is not copied into `~/Library/Audio/Plug-Ins/Components`, because it would
 overwrite the installed shipping plugin with one that shows a WebKit error page
 whenever Vite is not running. Load `build-dev/.../tubamp.component` explicitly, or
 run the Standalone target from that build tree.
